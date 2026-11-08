@@ -1,6 +1,7 @@
 import React from "react";
 import { Link } from "react-router-dom";
 import { FaArrowLeft } from "react-icons/fa";
+import { toJalaali } from "jalaali-js";
 
 // =========================================================
 // تبدیل اعداد به فارسی
@@ -17,6 +18,21 @@ function toPersianDigits(value) {
         /\d/g,
         (digit) => digits[Number(digit)]
     );
+}
+
+// =========================================================
+// تبدیل اعداد فارسی/عربی به انگلیسی
+// =========================================================
+
+function toEnglishDigits(str) {
+    if (!str) return "";
+    const persian = "۰۱۲۳۴۵۶۷۸۹";
+    const arabic = "٠١٢٣٤٥٦٧٨٩";
+    return String(str).replace(/[۰-۹٠-٩]/g, (d) => {
+        const p = persian.indexOf(d);
+        if (p > -1) return p;
+        return arabic.indexOf(d);
+    });
 }
 
 // =========================================================
@@ -51,7 +67,7 @@ function getMonthLabel(dateString) {
         return "";
     }
 
-    let value = String(dateString).trim();
+    let value = toEnglishDigits(String(dateString).trim());
 
     if (!value) {
         return "";
@@ -77,28 +93,27 @@ function getMonthLabel(dateString) {
         return "";
     }
 
-    try {
-        if (year < 1700) {
-            return `${toPersianDigits(year)} ${getPersianMonthName(month)}`;
-        }
-
-        const date = new Date(
-            year,
-            month - 1,
-            day
-        );
-
-        return new Intl.DateTimeFormat(
-            "fa-IR-u-ca-persian",
-            {
-                year: "numeric",
-                month: "long",
-            }
-        ).format(date);
-    } catch (error) {
-        console.error("MONTH FORMAT ERROR:", error);
-        return "";
+    // اگه تاریخ از قبل شمسی بود (سال ۱۳۰۰ تا ۱۴۹۹)
+    if (year >= 1300 && year <= 1499) {
+        return `${toPersianDigits(year)} ${getPersianMonthName(month)}`;
     }
+
+    // اگه میلادی بود، به شمسی تبدیل کن
+    if (year >= 1900 && year <= 2100) {
+        try {
+            const j = toJalaali(year, month, day);
+            return `${toPersianDigits(j.jy)} ${getPersianMonthName(j.jm)}`;
+        } catch (error) {
+            console.error("MONTH FORMAT ERROR:", error, {
+                year,
+                month,
+                day,
+            });
+            return "";
+        }
+    }
+
+    return "";
 }
 
 class RequestRecords extends React.Component {

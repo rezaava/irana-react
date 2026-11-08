@@ -35,30 +35,90 @@ import { Link } from "react-router-dom";
 
 const API_URL = "https://iranaserviceapp.ir/test/api";
 const CLEAR_IMAGE_URL = "https://iranaserviceapp.ir/test/files/clear";
-const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
 
 function toPersianDigits(value) {
   if (value === null || value === undefined) return "";
   return String(value).replace(/\d/g, (digit) => PERSIAN_DIGITS[Number(digit)]);
 }
 
+const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
+const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+
+function toEnglishDigits(value) {
+  if (value === null || value === undefined) return "";
+  return String(value)
+    .replace(/[۰-۹]/g, (d) => String(PERSIAN_DIGITS.indexOf(d)))
+    .replace(/[٠-٩]/g, (d) => String(ARABIC_DIGITS.indexOf(d)));
+}
+
 function formatDate(dateString) {
-  if (!dateString) return "—";
+  if (dateString === null || dateString === undefined || dateString === "") {
+    return "—";
+  }
 
-  const parts = String(dateString).split("/");
+  // ارقام فارسی/عربی -> انگلیسی
+  let raw = toEnglishDigits(String(dateString)).trim();
 
-  if (parts.length !== 3) return dateString;
+  // timestamp یونیکس (ثانیه)
+  if (/^\d{10}$/.test(raw)) {
+    return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(Number(raw) * 1000));
+  }
+
+  // timestamp یونیکس (میلی‌ثانیه)
+  if (/^\d{13}$/.test(raw)) {
+    return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    }).format(new Date(Number(raw)));
+  }
+
+  // ISO کامل
+  if (/^\d{4}-\d{2}-\d{2}T/.test(raw)) {
+    const d = new Date(raw);
+    if (!isNaN(d.getTime())) {
+      return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+      }).format(d);
+    }
+  }
+
+  // جداکننده / یا - یا .
+  const datePart = raw.split(/[ T]/)[0];
+  const parts = datePart.split(/[\/\-\.]/);
+
+  if (parts.length !== 3) return String(dateString);
 
   const year = Number(parts[0]);
   const month = Number(parts[1]);
   const day = Number(parts[2]);
 
+  if (
+    !Number.isFinite(year) ||
+    !Number.isFinite(month) ||
+    !Number.isFinite(day) ||
+    month < 1 ||
+    month > 12 ||
+    day < 1 ||
+    day > 31
+  ) {
+    return String(dateString);
+  }
+
+  // از قبل شمسی
   if (year < 1700) {
     return `${toPersianDigits(year)}/${toPersianDigits(
       String(month).padStart(2, "0")
     )}/${toPersianDigits(String(day).padStart(2, "0"))}`;
   }
 
+  // میلادی -> شمسی
   try {
     return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
       year: "numeric",
@@ -67,10 +127,9 @@ function formatDate(dateString) {
     }).format(new Date(year, month - 1, day));
   } catch (error) {
     console.error("DATE FORMAT ERROR:", error);
-    return dateString;
+    return String(dateString);
   }
 }
-
 function getRequestStatus(request, clear) {
   const status = Number(request.status);
   const end = Number(request.end);
@@ -228,7 +287,7 @@ class RequestDetailPage extends React.Component {
             Accept: "application/json",
             Authorization: `Bearer ${token}`,
           },
-        }
+        },
       );
 
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -407,7 +466,7 @@ class RequestDetailPage extends React.Component {
             porsant,
             abzar_details: financeAbzarDetails,
           }),
-        }
+        },
       );
 
       const data = await response.json();
@@ -423,7 +482,6 @@ class RequestDetailPage extends React.Component {
       });
 
       await this.getRequestDetail();
-
     } catch (error) {
       console.error("UPDATE FINANCE ERROR:", error);
 
@@ -484,7 +542,7 @@ class RequestDetailPage extends React.Component {
             Accept: "application/json",
             Authorization: `Bearer ${token}`,
           },
-        }
+        },
       );
 
       const data = await response.json();
@@ -544,7 +602,7 @@ class RequestDetailPage extends React.Component {
             Accept: "application/json",
             Authorization: `Bearer ${token}`,
           },
-        }
+        },
       );
 
       const data = await response.json();
@@ -745,9 +803,7 @@ class RequestDetailPage extends React.Component {
         const validationMessage = data.errors?.file1?.[0];
 
         throw new Error(
-          validationMessage ||
-            data.message ||
-            "ویرایش عکس فیش ناموفق بود."
+          validationMessage || data.message || "ویرایش عکس فیش ناموفق بود.",
         );
       }
 
@@ -859,6 +915,7 @@ class RequestDetailPage extends React.Component {
     }
 
     const technician = request.repairman_model;
+    console.log("TIME RAW:", JSON.stringify(request.time), "| TYPE:", typeof request.time);
 
     const technicianName = technician
       ? `${technician.name || ""} ${technician.family || ""}`.trim()
@@ -901,10 +958,8 @@ class RequestDetailPage extends React.Component {
 
             <div className="d-flex align-items-center gap-2">
               {(Number(request.status) === -1 ||
-                (Number(request.status) === 4 &&
-                  Number(request.end) !== 2) ||
-                (Number(request.status) === 1 &&
-                  Number(request.end) === 2)) &&
+                (Number(request.status) === 4 && Number(request.end) !== 2) ||
+                (Number(request.status) === 1 && Number(request.end) === 2)) &&
                 Number(request.deleted) !== 1 && (
                   <button
                     type="button"
@@ -955,7 +1010,7 @@ class RequestDetailPage extends React.Component {
                 <FaClone size={14} />,
                 "کپی شماره درخواست",
                 this.handleCopyRequestCode,
-                "text-primary"
+                "text-primary",
               )}
           </div>
 
@@ -1017,7 +1072,7 @@ class RequestDetailPage extends React.Component {
                 () => {
                   window.location.href = `tel:${request.mobile}`;
                 },
-                "text-success"
+                "text-success",
               )}
           </div>
 
@@ -1104,10 +1159,7 @@ class RequestDetailPage extends React.Component {
                 </span>
               </InfoField>
 
-              <InfoField
-                icon={<FaCoins size={18} />}
-                label="هزینه لوازم مصرفی"
-              >
+              <InfoField icon={<FaCoins size={18} />} label="هزینه لوازم مصرفی">
                 <span className="fw-semibold">
                   {suppliesCost.toLocaleString("fa-IR")} تومان
                 </span>
@@ -1125,10 +1177,7 @@ class RequestDetailPage extends React.Component {
                 </span>
               </InfoField>
 
-              <InfoField
-                icon={<FaFileInvoice size={18} />}
-                label="پورسانت"
-              >
+              <InfoField icon={<FaFileInvoice size={18} />} label="پورسانت">
                 <span className="fw-semibold">
                   {commissionAmount.toLocaleString("fa-IR")} تومان
                 </span>
@@ -1154,9 +1203,7 @@ class RequestDetailPage extends React.Component {
                       src={receiptImage}
                       alt="فیش واریزی"
                       className="rounded-3 border"
-                      onClick={() =>
-                        this.setState({ showReceiptImage: true })
-                      }
+                      onClick={() => this.setState({ showReceiptImage: true })}
                       style={{
                         width: 180,
                         height: 130,
@@ -1273,7 +1320,7 @@ class RequestDetailPage extends React.Component {
                   onChange={(event) =>
                     this.handleFinanceInputChange(
                       "financeSum",
-                      event.target.value
+                      event.target.value,
                     )
                   }
                   className="form-control rounded-3 py-3"
@@ -1293,7 +1340,7 @@ class RequestDetailPage extends React.Component {
                   onChange={(event) =>
                     this.handleFinanceInputChange(
                       "financeAbzar",
-                      event.target.value
+                      event.target.value,
                     )
                   }
                   className="form-control rounded-3 py-3"
@@ -1313,7 +1360,7 @@ class RequestDetailPage extends React.Component {
                   onChange={(event) =>
                     this.handleFinanceInputChange(
                       "financePorsant",
-                      event.target.value
+                      event.target.value,
                     )
                   }
                   className="form-control rounded-3 py-3"
@@ -1343,9 +1390,7 @@ class RequestDetailPage extends React.Component {
               <div className="border rounded-3 p-3 mb-3 bg-light">
                 <div className="d-flex justify-content-between mb-2">
                   <span className="text-muted">کل اجرت:</span>
-                  <strong>
-                    {previewWage.toLocaleString("fa-IR")} تومان
-                  </strong>
+                  <strong>{previewWage.toLocaleString("fa-IR")} تومان</strong>
                 </div>
 
                 <div className="d-flex justify-content-between">
@@ -1409,9 +1454,7 @@ class RequestDetailPage extends React.Component {
                     type="button"
                     className="btn-close btn-close-white"
                     aria-label="بستن"
-                    onClick={() =>
-                      this.setState({ showReceiptImage: false })
-                    }
+                    onClick={() => this.setState({ showReceiptImage: false })}
                   />
                 </div>
 
