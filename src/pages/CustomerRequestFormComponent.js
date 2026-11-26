@@ -662,7 +662,7 @@ class CustomerRequestForm extends React.Component {
                   isDisabled={submitting}
                   classNamePrefix="react-select"
                   styles={searchableSelectStyles}
-                  menuPlacement="auto"
+                  menuPlacement="top"
                   menuPosition="fixed"
                 />
               </div>
@@ -702,7 +702,7 @@ class CustomerRequestForm extends React.Component {
                   isDisabled={submitting}
                   classNamePrefix="react-select"
                   styles={searchableSelectStyles}
-                  menuPlacement="auto"
+                  menuPlacement="top"
                   menuPosition="fixed"
                 />
               </div>
@@ -728,7 +728,7 @@ class CustomerRequestForm extends React.Component {
                   isDisabled={submitting}
                   classNamePrefix="react-select"
                   styles={searchableSelectStyles}
-                  menuPlacement="auto"
+                  menuPlacement="top"
                   menuPosition="fixed"
                 />
               </div>
