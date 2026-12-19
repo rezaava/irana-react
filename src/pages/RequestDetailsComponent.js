@@ -1,3 +1,4 @@
+
 import React from "react";
 import {
   FaClone,
@@ -36,13 +37,13 @@ import { Link } from "react-router-dom";
 const API_URL = "https://iranaserviceapp.ir/test/api";
 const CLEAR_IMAGE_URL = "https://iranaserviceapp.ir/test/files/clear";
 
+const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
+const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
+
 function toPersianDigits(value) {
   if (value === null || value === undefined) return "";
   return String(value).replace(/\d/g, (digit) => PERSIAN_DIGITS[Number(digit)]);
 }
-
-const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹";
-const ARABIC_DIGITS = "٠١٢٣٤٥٦٧٨٩";
 
 function toEnglishDigits(value) {
   if (value === null || value === undefined) return "";
@@ -56,10 +57,8 @@ function formatDate(dateString) {
     return "—";
   }
 
-  // ارقام فارسی/عربی -> انگلیسی
   let raw = toEnglishDigits(String(dateString)).trim();
 
-  // timestamp یونیکس (ثانیه)
   if (/^\d{10}$/.test(raw)) {
     return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
       year: "numeric",
@@ -68,7 +67,6 @@ function formatDate(dateString) {
     }).format(new Date(Number(raw) * 1000));
   }
 
-  // timestamp یونیکس (میلی‌ثانیه)
   if (/^\d{13}$/.test(raw)) {
     return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
       year: "numeric",
@@ -77,7 +75,6 @@ function formatDate(dateString) {
     }).format(new Date(Number(raw)));
   }
 
-  // ISO کامل
   if (/^\d{4}-\d{2}-\d{2}T/.test(raw)) {
     const d = new Date(raw);
     if (!isNaN(d.getTime())) {
@@ -89,7 +86,6 @@ function formatDate(dateString) {
     }
   }
 
-  // جداکننده / یا - یا .
   const datePart = raw.split(/[ T]/)[0];
   const parts = datePart.split(/[\/\-\.]/);
 
@@ -111,14 +107,12 @@ function formatDate(dateString) {
     return String(dateString);
   }
 
-  // از قبل شمسی
   if (year < 1700) {
     return `${toPersianDigits(year)}/${toPersianDigits(
       String(month).padStart(2, "0")
     )}/${toPersianDigits(String(day).padStart(2, "0"))}`;
   }
 
-  // میلادی -> شمسی
   try {
     return new Intl.DateTimeFormat("fa-IR-u-ca-persian", {
       year: "numeric",
@@ -130,6 +124,7 @@ function formatDate(dateString) {
     return String(dateString);
   }
 }
+
 function getRequestStatus(request, clear) {
   const status = Number(request.status);
   const end = Number(request.end);
@@ -236,7 +231,6 @@ class RequestDetailPage extends React.Component {
       receiptLoading: false,
       receiptError: "",
 
-      // ویرایش اطلاعات مالی
       showEditFinanceModal: false,
       financeSum: "",
       financeAbzar: "",
@@ -287,7 +281,7 @@ class RequestDetailPage extends React.Component {
             Accept: "application/json",
             Authorization: `Bearer ${token}`,
           },
-        },
+        }
       );
 
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -466,7 +460,7 @@ class RequestDetailPage extends React.Component {
             porsant,
             abzar_details: financeAbzarDetails,
           }),
-        },
+        }
       );
 
       const data = await response.json();
@@ -542,7 +536,7 @@ class RequestDetailPage extends React.Component {
             Accept: "application/json",
             Authorization: `Bearer ${token}`,
           },
-        },
+        }
       );
 
       const data = await response.json();
@@ -602,7 +596,7 @@ class RequestDetailPage extends React.Component {
             Accept: "application/json",
             Authorization: `Bearer ${token}`,
           },
-        },
+        }
       );
 
       const data = await response.json();
@@ -643,9 +637,9 @@ class RequestDetailPage extends React.Component {
   };
 
   handleConfirm = async () => {
-    const { request, confirmText } = this.state;
+    const { request, confirmText, confirmLoading } = this.state;
 
-    if (!request?.id || !confirmText.trim()) return;
+    if (!request?.id || !confirmText.trim() || confirmLoading) return;
 
     const token = localStorage.getItem("token");
 
@@ -690,6 +684,75 @@ class RequestDetailPage extends React.Component {
 
       this.setState({ confirmLoading: false });
       alert(error.message || "خطا در تأیید تسویه.");
+    }
+  };
+
+  // =========================
+  // رفع تأیید تسویه
+  // =========================
+
+  handleUndoConfirm = async () => {
+    const { request, confirmLoading } = this.state;
+
+    if (
+      !request?.id ||
+      confirmLoading ||
+      Number(request.cleared) !== 1
+    ) {
+      return;
+    }
+
+    if (!window.confirm("آیا از رفع تأیید تسویه این درخواست اطمینان دارید؟")) {
+      return;
+    }
+
+    const token = localStorage.getItem("token");
+
+    if (!token) {
+      alert("لطفاً دوباره وارد حساب کاربری شوید.");
+      return;
+    }
+
+    this.setState({
+      confirmLoading: true,
+    });
+
+    try {
+      const response = await fetch(`${API_URL}/clear-request`, {
+        method: "POST",
+        headers: {
+          Accept: "application/json",
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify({
+          id: request.id,
+        }),
+      });
+
+      const data = await response.json();
+
+      if (!response.ok || String(data.status) !== "1") {
+        throw new Error(data.message || "رفع تأیید تسویه ناموفق بود.");
+      }
+
+      this.setState((prevState) => ({
+        request: {
+          ...prevState.request,
+          cleared: 0,
+        },
+        confirmLoading: false,
+      }));
+
+      alert(data.message || "تأیید تسویه با موفقیت برداشته شد.");
+    } catch (error) {
+      console.error("UNDO CONFIRM ERROR:", error);
+
+      this.setState({
+        confirmLoading: false,
+      });
+
+      alert(error.message || "خطا در رفع تأیید تسویه.");
     }
   };
 
@@ -803,7 +866,7 @@ class RequestDetailPage extends React.Component {
         const validationMessage = data.errors?.file1?.[0];
 
         throw new Error(
-          validationMessage || data.message || "ویرایش عکس فیش ناموفق بود.",
+          validationMessage || data.message || "ویرایش عکس فیش ناموفق بود."
         );
       }
 
@@ -915,7 +978,6 @@ class RequestDetailPage extends React.Component {
     }
 
     const technician = request.repairman_model;
-    console.log("TIME RAW:", JSON.stringify(request.time), "| TYPE:", typeof request.time);
 
     const technicianName = technician
       ? `${technician.name || ""} ${technician.family || ""}`.trim()
@@ -937,6 +999,11 @@ class RequestDetailPage extends React.Component {
       Number(request.end) === 1 &&
       Number(request.cleared) === 0 &&
       !!clear;
+
+    const canUndoConfirm =
+      Number(request.status) === 1 &&
+      Number(request.end) === 1 &&
+      Number(request.cleared) === 1;
 
     const previewSum = Number(financeSum || 0);
     const previewAbzar = Number(financeAbzar || 0);
@@ -1010,7 +1077,7 @@ class RequestDetailPage extends React.Component {
                 <FaClone size={14} />,
                 "کپی شماره درخواست",
                 this.handleCopyRequestCode,
-                "text-primary",
+                "text-primary"
               )}
           </div>
 
@@ -1072,7 +1139,7 @@ class RequestDetailPage extends React.Component {
                 () => {
                   window.location.href = `tel:${request.mobile}`;
                 },
-                "text-success",
+                "text-success"
               )}
           </div>
 
@@ -1225,10 +1292,23 @@ class RequestDetailPage extends React.Component {
                 <button
                   type="button"
                   onClick={this.openConfirmModal}
+                  disabled={confirmLoading}
                   className="btn btn-success w-100 rounded-3 py-3 mt-2 d-flex align-items-center justify-content-center gap-2"
                 >
                   <FaCheckCircle />
                   تایید تسویه
+                </button>
+              )}
+
+              {canUndoConfirm && (
+                <button
+                  type="button"
+                  onClick={this.handleUndoConfirm}
+                  disabled={confirmLoading}
+                  className="btn btn-outline-danger w-100 rounded-3 py-3 mt-2 d-flex align-items-center justify-content-center gap-2"
+                >
+                  <FaTimesCircle />
+                  {confirmLoading ? "در حال انجام..." : "رفع تأیید تسویه"}
                 </button>
               )}
             </>
@@ -1320,7 +1400,7 @@ class RequestDetailPage extends React.Component {
                   onChange={(event) =>
                     this.handleFinanceInputChange(
                       "financeSum",
-                      event.target.value,
+                      event.target.value
                     )
                   }
                   className="form-control rounded-3 py-3"
@@ -1340,7 +1420,7 @@ class RequestDetailPage extends React.Component {
                   onChange={(event) =>
                     this.handleFinanceInputChange(
                       "financeAbzar",
-                      event.target.value,
+                      event.target.value
                     )
                   }
                   className="form-control rounded-3 py-3"
@@ -1360,7 +1440,7 @@ class RequestDetailPage extends React.Component {
                   onChange={(event) =>
                     this.handleFinanceInputChange(
                       "financePorsant",
-                      event.target.value,
+                      event.target.value
                     )
                   }
                   className="form-control rounded-3 py-3"
@@ -1452,7 +1532,11 @@ class RequestDetailPage extends React.Component {
                 <div className="modal-header border-0 justify-content-end">
                   <button
                     type="button"
-                    className="btn-close btn-close-white"
+                    className="btn-close btn-close-white rounded-circle p-2"
+                    style={{
+                      backgroundColor: "white",
+                      opacity: 1,
+                    }}
                     aria-label="بستن"
                     onClick={() => this.setState({ showReceiptImage: false })}
                   />
@@ -1463,11 +1547,12 @@ class RequestDetailPage extends React.Component {
                     src={receiptImage}
                     alt="فیش واریزی"
                     className="img-fluid"
-                    onClick={(event) => event.stopPropagation()}
+                    onClick={() => this.setState({ showReceiptImage: false })}
                     style={{
                       maxWidth: "100%",
                       maxHeight: "100%",
                       objectFit: "contain",
+                      cursor: "pointer",
                     }}
                   />
                 </div>
