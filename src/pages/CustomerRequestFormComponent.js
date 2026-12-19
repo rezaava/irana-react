@@ -1,4 +1,5 @@
-import React from "react";
+
+import React, { useEffect, useRef, useState } from "react";
 import "./../css/form.css";
 import {
   FaUser,
@@ -10,7 +11,6 @@ import {
   FaClone,
   FaEdit,
 } from "react-icons/fa";
-import Select from "react-select";
 import DatePicker from "react-multi-date-picker";
 import persian from "react-date-object/calendars/persian";
 import gregorian from "react-date-object/calendars/gregorian";
@@ -20,72 +20,258 @@ import withRouter from "./withRouter";
 
 const API_URL = "https://iranaserviceapp.ir/test/api";
 
-const searchableSelectStyles = {
-  container: (base) => ({
-    ...base,
-    width: "100%",
-    minWidth: 0,
-  }),
-  control: (base, state) => ({
-    ...base,
-    minHeight: "45px",
-    border: "none",
-    borderRadius: "8px",
-    boxShadow: "none",
-    backgroundColor: "transparent",
-    cursor: state.isDisabled ? "not-allowed" : "pointer",
-  }),
-  valueContainer: (base) => ({
-    ...base,
-    padding: "2px 8px",
-    direction: "rtl",
-  }),
-  input: (base) => ({
-    ...base,
-    color: "inherit",
-    direction: "rtl",
-    textAlign: "right",
-  }),
-  placeholder: (base) => ({
-    ...base,
-    color: "#6c757d",
-    marginRight: 0,
-    marginLeft: 0,
-    whiteSpace: "nowrap",
-  }),
-  singleValue: (base) => ({
-    ...base,
-    marginRight: 0,
-    marginLeft: 0,
-    direction: "rtl",
-    textAlign: "right",
-  }),
-  indicatorsContainer: (base) => ({
-    ...base,
-    flexDirection: "row-reverse",
-  }),
-  menu: (base) => ({
-    ...base,
-    zIndex: 1100,
-    direction: "rtl",
-    textAlign: "right",
-  }),
-  menuList: (base) => ({
-    ...base,
-    maxHeight: "220px",
-  }),
-  option: (base, state) => ({
-    ...base,
-    textAlign: "right",
-    cursor: "pointer",
-    backgroundColor: state.isSelected
-      ? "#0d6efd"
-      : state.isFocused
-        ? "#e9ecef"
-        : "#fff",
-    color: state.isSelected ? "#fff" : "#212529",
-  }),
-};
+/*
+|--------------------------------------------------------------------------
+| Custom Searchable Dropdown
+|--------------------------------------------------------------------------
+| لمس اول: باز شدن لیست بدون نمایش کیبورد
+| لمس دوم روی کادر جستجو: فعال شدن کیبورد
+|--------------------------------------------------------------------------
+*/
+
+function SearchableDropdown({
+  options = [],
+  value,
+  onChange,
+  placeholder,
+  disabled = false,
+}) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [searchEnabled, setSearchEnabled] = useState(false);
+  const [search, setSearch] = useState("");
+
+  const rootRef = useRef(null);
+  const searchInputRef = useRef(null);
+
+  const selectedOption = options.find(
+    (option) => String(option.value) === String(value)
+  );
+
+  const filteredOptions = options.filter((option) =>
+    String(option.label || "")
+      .toLowerCase()
+      .includes(search.toLowerCase().trim())
+  );
+
+  const closeDropdown = () => {
+    setIsOpen(false);
+    setSearchEnabled(false);
+    setSearch("");
+  };
+
+  useEffect(() => {
+    if (!isOpen) return;
+
+    const handleOutsideClick = (event) => {
+      if (
+        rootRef.current &&
+        !rootRef.current.contains(event.target)
+      ) {
+        closeDropdown();
+      }
+    };
+
+    const handleEscape = (event) => {
+      if (event.key === "Escape") {
+        closeDropdown();
+      }
+    };
+
+    document.addEventListener("pointerdown", handleOutsideClick);
+    document.addEventListener("keydown", handleEscape);
+
+    return () => {
+      document.removeEventListener("pointerdown", handleOutsideClick);
+      document.removeEventListener("keydown", handleEscape);
+    };
+  }, [isOpen]);
+
+  const openDropdown = () => {
+    if (disabled) return;
+
+    if (!isOpen) {
+      setSearch("");
+      setSearchEnabled(false);
+      setIsOpen(true);
+    } else {
+      closeDropdown();
+    }
+  };
+
+  const activateSearch = (event) => {
+    if (disabled || searchEnabled) return;
+
+    event.stopPropagation();
+
+    const input = searchInputRef.current;
+
+    if (input) {
+      // جلوگیری از باقی ماندن فوکوس قبلی روی input
+      input.blur();
+
+      // فعال کردن input در همان لمس کاربر
+      input.readOnly = false;
+      setSearchEnabled(true);
+
+      // فوکوس مجدد برای نمایش کیبورد موبایل
+      input.focus();
+    }
+  };
+
+  const handleOptionSelect = (option) => {
+    onChange(option.value);
+    closeDropdown();
+  };
+
+  return (
+    <div
+      ref={rootRef}
+      className="searchable-dropdown"
+      style={{
+        position: "relative",
+        flex: 1,
+        minWidth: 0,
+        height: "100%",
+      }}
+    >
+      <button
+        type="button"
+        onClick={openDropdown}
+        disabled={disabled}
+        className="searchable-dropdown-trigger"
+        style={{
+          width: "100%",
+          height: "100%",
+          border: "none",
+          outline: "none",
+          background: "transparent",
+          textAlign: "right",
+          direction: "rtl",
+          color: selectedOption ? "#212529" : "#9ca3af",
+          fontSize: "14px",
+          fontWeight: 500,
+          cursor: disabled ? "not-allowed" : "pointer",
+          padding: "0 4px",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <span>
+          {selectedOption ? selectedOption.label : placeholder}
+        </span>
+
+        <span
+          style={{
+            fontSize: "12px",
+            color: "#6c757d",
+            marginRight: "8px",
+          }}
+        >
+          {isOpen ? "▲" : "▼"}
+        </span>
+      </button>
+
+      {isOpen && (
+        <div
+          className="searchable-dropdown-menu"
+          style={{
+            position: "absolute",
+            top: "calc(100% + 8px)",
+            right: 0,
+            width: "100%",
+            minWidth: "180px",
+            background: "#fff",
+            border: "1px solid #e5e7eb",
+            borderRadius: "10px",
+            boxShadow: "0 5px 20px rgba(0,0,0,0.12)",
+            zIndex: 2000,
+            padding: "8px",
+            direction: "rtl",
+          }}
+        >
+          <input
+            ref={searchInputRef}
+            type="text"
+            value={search}
+            readOnly={!searchEnabled}
+            onClick={activateSearch}
+            onChange={(event) => setSearch(event.target.value)}
+            placeholder={
+              searchEnabled
+                ? "نام مورد نظر را جستجو کنید..."
+                : "برای جستجو لمس کنید..."
+            }
+            style={{
+              width: "100%",
+              height: "40px",
+              border: "1px solid #dee2e6",
+              borderRadius: "7px",
+              outline: "none",
+              padding: "0 10px",
+              marginBottom: "7px",
+              direction: "rtl",
+              textAlign: "right",
+              fontSize: "14px",
+              background: searchEnabled ? "#fff" : "#f8f9fa",
+              cursor: searchEnabled ? "text" : "pointer",
+            }}
+          />
+
+          <div
+            className="searchable-dropdown-options"
+            style={{
+              maxHeight: "210px",
+              overflowY: "auto",
+              WebkitOverflowScrolling: "touch",
+            }}
+          >
+            {filteredOptions.length > 0 ? (
+              filteredOptions.map((option) => {
+                const isSelected =
+                  String(option.value) === String(value);
+
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    onClick={() => handleOptionSelect(option)}
+                    style={{
+                      display: "block",
+                      width: "100%",
+                      border: "none",
+                      borderRadius: "6px",
+                      padding: "10px",
+                      textAlign: "right",
+                      direction: "rtl",
+                      background: isSelected ? "#e7f1ff" : "#fff",
+                      color: isSelected ? "#0d6efd" : "#212529",
+                      fontSize: "14px",
+                      cursor: "pointer",
+                    }}
+                  >
+                    {option.label}
+                  </button>
+                );
+              })
+            ) : (
+              <div
+                style={{
+                  textAlign: "center",
+                  padding: "12px 5px",
+                  color: "#6c757d",
+                  fontSize: "13px",
+                }}
+              >
+                موردی پیدا نشد
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
 
 class CustomerRequestForm extends React.Component {
   constructor(props) {
@@ -333,12 +519,6 @@ class CustomerRequestForm extends React.Component {
     });
   };
 
-  handleSelectChange = (field) => (option) => {
-    this.setState({
-      [field]: option ? option.value : "",
-    });
-  };
-
   async handleSubmit(e) {
     e.preventDefault();
 
@@ -364,6 +544,7 @@ class CustomerRequestForm extends React.Component {
       alert("شناسه درخواست برای ویرایش پیدا نشد.");
       return;
     }
+
     if (!fullName.trim()) {
       alert("لطفاً نام کامل را وارد کنید.");
       return;
@@ -475,9 +656,9 @@ class CustomerRequestForm extends React.Component {
       if (!response.ok || String(data.status) !== "1") {
         throw new Error(
           data.message ||
-          (isEditMode
-            ? "ویرایش درخواست ناموفق بود."
-            : "ثبت درخواست ناموفق بود.")
+            (isEditMode
+              ? "ویرایش درخواست ناموفق بود."
+              : "ثبت درخواست ناموفق بود.")
         );
       }
 
@@ -641,29 +822,20 @@ class CustomerRequestForm extends React.Component {
                 />
               </div>
 
+              {/* انتخاب استان */}
               <div className="custom-input mb-3 searchable-select">
                 <div className="custom-icon">
                   <FaMapMarkerAlt />
                 </div>
 
-                <Select
+                <SearchableDropdown
                   options={stateOptions}
-                  value={
-                    stateOptions.find(
-                      (option) => option.value === String(province)
-                    ) || null
+                  value={province}
+                  onChange={(value) =>
+                    this.setState({ province: value })
                   }
-                  onChange={this.handleSelectChange("province")}
                   placeholder="انتخاب استان"
-                  noOptionsMessage={() => "موردی پیدا نشد"}
-                  loadingMessage={() => "در حال بارگذاری..."}
-                  isClearable
-                  isSearchable
-                  isDisabled={submitting}
-                  classNamePrefix="react-select"
-                  styles={searchableSelectStyles}
-                  menuPlacement="top"
-                  menuPosition="fixed"
+                  disabled={submitting}
                 />
               </div>
 
@@ -681,55 +853,37 @@ class CustomerRequestForm extends React.Component {
                 />
               </div>
 
+              {/* انتخاب نوع دستگاه */}
               <div className="custom-input mb-3 searchable-select">
                 <div className="custom-icon">
                   <FaTag />
                 </div>
 
-                <Select
+                <SearchableDropdown
                   options={deviceTypeOptions}
-                  value={
-                    deviceTypeOptions.find(
-                      (option) => option.value === String(deviceType)
-                    ) || null
+                  value={deviceType}
+                  onChange={(value) =>
+                    this.setState({ deviceType: value })
                   }
-                  onChange={this.handleSelectChange("deviceType")}
                   placeholder="انتخاب نوع دستگاه"
-                  noOptionsMessage={() => "موردی پیدا نشد"}
-                  loadingMessage={() => "در حال بارگذاری..."}
-                  isClearable
-                  isSearchable
-                  isDisabled={submitting}
-                  classNamePrefix="react-select"
-                  styles={searchableSelectStyles}
-                  menuPlacement="top"
-                  menuPosition="fixed"
+                  disabled={submitting}
                 />
               </div>
 
+              {/* انتخاب برند دستگاه */}
               <div className="custom-input mb-3 searchable-select">
                 <div className="custom-icon">
                   <FaTag />
                 </div>
 
-                <Select
+                <SearchableDropdown
                   options={deviceBrandOptions}
-                  value={
-                    deviceBrandOptions.find(
-                      (option) => option.value === String(deviceBrand)
-                    ) || null
+                  value={deviceBrand}
+                  onChange={(value) =>
+                    this.setState({ deviceBrand: value })
                   }
-                  onChange={this.handleSelectChange("deviceBrand")}
                   placeholder="انتخاب برند دستگاه"
-                  noOptionsMessage={() => "موردی پیدا نشد"}
-                  loadingMessage={() => "در حال بارگذاری..."}
-                  isClearable
-                  isSearchable
-                  isDisabled={submitting}
-                  classNamePrefix="react-select"
-                  styles={searchableSelectStyles}
-                  menuPlacement="top"
-                  menuPosition="fixed"
+                  disabled={submitting}
                 />
               </div>
 
